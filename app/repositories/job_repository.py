@@ -14,8 +14,7 @@ class JobRepository:
         job: Job
     ) -> Job:
         db.add(job)
-        db.commit()
-        db.refresh(job)
+        db.flush()
 
         return job
 

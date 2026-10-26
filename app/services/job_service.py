@@ -5,6 +5,7 @@ from app.queue import enqueue_job
 from uuid import UUID
 from datetime import datetime
 from app.models.job import JobStatus
+from app.models.job_outbox import JobOutbox
 
 
 class JobService:
@@ -21,7 +22,17 @@ class JobService:
 
         new_job= JobRepository.create(job=new_job,db=db)
 
-        enqueue_job(str(new_job.id))
+        outbox_event = JobOutbox(
+            job_id=new_job.id,
+            event_type="JOB_CREATED",
+            payload={
+                "job_id":str(new_job.id),
+            },
+        )
+
+        db.add(outbox_event)
+        db.commit()
+        db.refresh(new_job)
 
         return new_job
 
