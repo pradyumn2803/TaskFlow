@@ -3,7 +3,7 @@ from app.models.job import Job
 from app.repositories.job_repository import JobRepository
 from app.queue import enqueue_job
 from uuid import UUID
-from datetime import datetime
+from datetime import datetime,timedelta, timezone
 from app.models.job import JobStatus
 from app.models.job_outbox import JobOutbox
 
@@ -67,4 +67,39 @@ class JobService:
     @staticmethod
     def claim_due_retry_jobs(job_id:UUID,db:Session)->bool:
         return JobRepository.claim_retry_due_job(db=db,job_id=job_id)
+
+    @staticmethod
+    def recover_stale_job(
+        db: Session,
+        job_id: UUID,
+        max_retries: int,
+    ) -> bool:
+        
+        timeout = datetime.now(timezone.utc) - timedelta(minutes=5)
+
+        job = db.get(Job, job_id)
+
+        if (
+            not job
+            or job.status != JobStatus.RUNNING
+            or job.started_at is None
+            or job.started_at >= timeout
+        ):
+            return False
+
+        if job.attempt_count >= max_retries:
+            JobService.mark_fail(
+                job_id=job_id,
+                db=db,
+                error="Worker timed out; maximum attempts reached",
+            )
+            return True
+
+        job.status = JobStatus.PENDING
+        job.started_at = None
+        job.error = "Worker timed out; job scheduled for recovery"
+        job.next_retry_at = datetime.now(timezone.utc)
+
+        db.commit()
+        return True
     
