@@ -1,6 +1,6 @@
 from sqlalchemy.orm import Session
 from app.models.job import Job
-from sqlalchemy import select,update,case
+from sqlalchemy import select,update,case,cast
 
 from app.models.job import Job,JobStatus
 from app.models.job_outbox import JobOutbox
@@ -182,13 +182,16 @@ class JobRepository:
             Job.started_at < timeout,
             Job.status == JobStatus.RUNNING
         ).values(
-            status = 
-            case(Job.attempt_count<=max_retries,JobStatus.PENDING,
-             else_= JobStatus.FAILED
+            status=cast(
+                case(
+                    (Job.attempt_count<max_retries, JobStatus.PENDING),
+                    else_=JobStatus.FAILED,
+                ),
+                Job.__table__.c.status.type,
             ),
             started_at=None,
             next_retry_at=case(
-                Job.attempt_count<=max_retries,datetime.now(timezone.utc),
+                (Job.attempt_count<max_retries,datetime.now(timezone.utc)),
                 else_=None,
             ),
             completed_at=case(

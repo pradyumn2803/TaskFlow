@@ -3,7 +3,7 @@ import uuid
 from datetime import datetime,timezone
 from typing import Any
 
-from sqlalchemy import DateTime, Enum, Integer, String, Text
+from sqlalchemy import DateTime, Enum, Integer, String, Text,UniqueConstraint
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -78,3 +78,9 @@ class Job(Base):
         Text,
         nullable=True,
     )
+
+    idempotency_key: Mapped[str | None] = mapped_column(
+        String(255),
+        nullable=True,
+        unique=True
+    )   

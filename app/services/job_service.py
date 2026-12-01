@@ -6,35 +6,63 @@ from uuid import UUID
 from datetime import datetime,timedelta, timezone
 from app.models.job import JobStatus
 from app.models.job_outbox import JobOutbox
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy import select
 
 
 class JobService:
 
     @staticmethod
     def create_job_service(db:Session,job) -> Job:
-        new_job = Job(
-            job_name = job.job_name,
-            description = job.description,
-            job_type = job.job_type,
-            payload = job.payload,
-            status = JobStatus.QUEUED
-        )
 
-        new_job= JobRepository.create(job=new_job,db=db)
+        if job.idempotency_key:
+            existing_job=db.scalar(
+                select(Job).where(
+                    Job.idempotency_key == job.idempotency_key
+                )
+            )
 
-        outbox_event = JobOutbox(
-            job_id=new_job.id,
-            event_type="JOB_CREATED",
-            payload={
-                "job_id":str(new_job.id),
-            },
-        )
+            if existing_job:
+                return existing_job
+        try:
 
-        db.add(outbox_event)
-        db.commit()
-        db.refresh(new_job)
+            new_job = Job(
+                job_name = job.job_name,
+                description = job.description,
+                job_type = job.job_type,
+                payload = job.payload,
+                status = JobStatus.QUEUED,
+                idempotency_key = job.idempotency_key
+            )
 
-        return new_job
+            new_job= JobRepository.create(job=new_job,db=db)
+
+            outbox_event = JobOutbox(
+                job_id=new_job.id,
+                event_type="JOB_CREATED",
+                payload={
+                    "job_id":str(new_job.id),
+                },
+            )
+
+            db.add(outbox_event)
+            db.commit()
+            db.refresh(new_job)
+
+            return new_job
+
+        except IntegrityError:
+            db.rollback()
+            if job.idempotency_key:
+                existing_job=db.scalar(
+                    select(Job).where(
+                        Job.idempotency_key == job.idempotency_key
+                    )
+                )
+
+                if existing_job:
+                    return existing_job
+            raise
 
     @staticmethod
     def get_job_service(job_id,db)->Job:

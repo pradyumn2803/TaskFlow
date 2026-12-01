@@ -18,6 +18,7 @@ class createJob(BaseModel):
     description: str | None = None
     job_type: str=Field(min_length=1)
     payload: dict[str,Any]
+    idempotency_key: str | None = Field(default=None,min_length=1)
 
 @app.post("/jobs")
 def create_jobs(job:createJob,db:Session = Depends(get_db)):

@@ -32,8 +32,8 @@ def start_worker():
         try:
             claimed = JobService.claim_job(job_id=job_id,db=db)
 
-            if claimed is None:
-                print(f"job already claimed: {job_id}")
+            if not claimed:
+                print(f"Job already claimed or not eligible: {job_id}")
                 continue
             job = db.get(Job,job_id)
 
