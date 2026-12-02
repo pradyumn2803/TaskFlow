@@ -46,6 +46,7 @@ def start_worker():
                 # time.sleep(5)
                 execute_job(
                     job.job_type,
+                    job.id,
                     job.payload
                 )
 
