@@ -1,0 +1,133 @@
+
+services:
+
+  db:
+    image: postgres:16
+    container_name: taskflow-db
+    environment:
+      POSTGRES_USER: taskflow
+      POSTGRES_PASSWORD: taskflow
+      POSTGRES_DB: taskflow
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U taskflow -d taskflow"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    container_name: taskflow-redis
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    restart: unless-stopped
+
+  migrate:
+    build: .
+    command: alembic upgrade head
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: postgresql+psycopg://taskflow:taskflow@db:5432/taskflow
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+
+  api:
+    build: .
+    container_name: taskflow-api
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: postgresql+psycopg://taskflow:taskflow@db:5432/taskflow
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+    ports:
+      - "8000:8000"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  worker:
+    build: .
+    container_name: taskflow-worker
+    command: python -m app.workers.worker
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: postgresql+psycopg://taskflow:taskflow@db:5432/taskflow
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+    volumes:
+      - reports_data:/app/reports
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  retry_scheduler:
+    build: .
+    container_name: taskflow-retry-scheduler
+    command: python -m app.workers.retry_scheduler
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: postgresql+psycopg://taskflow:taskflow@db:5432/taskflow
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+  outbox_publisher:
+    build: .
+    container_name: taskflow-outbox-publisher
+    command: python -m app.workers.outbox_publisher
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: postgresql+psycopg://taskflow:taskflow@db:5432/taskflow
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  stale_recovery_scheduler:
+    build: .
+    container_name: taskflow-stale-recovery
+    command: python -m app.workers.stale_recovery_scheduler
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: postgresql+psycopg://taskflow:taskflow@db:5432/taskflow
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
+  reports_data:
