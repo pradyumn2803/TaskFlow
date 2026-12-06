@@ -288,9 +288,6 @@ The application uses environment variables for configuration.
 
 | Variable | Description |
 |---|---|
-| DATABASE_URL | PostgreSQL connection URL |
-| REDIS_HOST | Redis hostname |
-| REDIS_PORT | Redis port |
 | MAX_RETRIES | Maximum retry attempts |
 | BASE_DELAY_SECONDS | Base delay for exponential backoff |
 | STALE_CHECK_INTERVAL | Stale recovery checking interval |
